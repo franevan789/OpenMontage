@@ -1,0 +1,573 @@
+name: Render Free - High Quality (4K + Subtitles + Thumbnails + Multi-lang)
+
+on:
+  workflow_dispatch:
+    inputs:
+      topic:
+        description: 'TÃ³pico do vÃ­deo'
+        required: true
+        type: string
+      style:
+        description: 'Estilo visual'
+        required: false
+        default: 'cinematic'
+        type: choice
+        options: [cinematic, animation, explainer, documentary, talking-head]
+      duration:
+        description: 'DuraÃ§Ã£o alvo (segundos)'
+        required: false
+        default: '60'
+        type: string
+      pipeline:
+        description: 'Pipeline OpenMontage'
+        required: true
+        type: choice
+        options: [animation, cinematic, explainer, documentary-montage, talking-head, hybrid]
+      resolution:
+        description: 'ResoluÃ§Ã£o'
+        required: false
+        default: '4k'
+        type: choice
+        options: [1080p, 4k]
+      languages:
+        description: 'Idiomas (comma-separated: pt,en,es)'
+        required: false
+        default: 'pt'
+        type: string
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: render-${{ github.event.inputs.run_id || github.run_id }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: '20'
+  PYTHON_VERSION: '3.11'
+  RESOLUTION: ${{ github.event.inputs.resolution }}
+  LANGUAGES: ${{ github.event.inputs.languages }}
+
+jobs:
+  # â”€â”€â”€ STAGE 1: PREPARE ASSETS â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  prepare:
+    name: Prepare Assets (TTS + Music + SFX + Subtitles)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      narration: ${{ steps.tts.outputs.narration_path }}
+      music: ${{ steps.music.outputs.music_path }}
+      sfx_list: ${{ steps.sfx.outputs.sfx_list }}
+      script: ${{ steps.script.outputs.script_path }}
+      subtitles: ${{ steps.subs.outputs.subs_path }}
+      languages: ${{ steps.langs.outputs.lang_list }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Cache Python deps
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ runner.os }}-${{ hashFiles('requirements.txt') }}
+          restore-keys: pip-${{ runner.os }}-
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install system deps
+        run: |
+          sudo apt-get update && sudo apt-get install -y ffmpeg
+
+      - name: Install Python deps
+        run: |
+          pip install edge-tts requests pyyaml faster-whisper whisperx
+
+      - name: Generate Script (LLM via pipeline structure)
+        id: script
+        run: |
+          python -c "
+import json, sys
+topic = '${{ github.event.inputs.topic }}'
+duration = int('${{ github.event.inputs.duration }}')
+style = '${{ github.event.inputs.style }}'
+
+# Estrutura baseada no pipeline selecionado
+pipeline_structures = {
+  'cinematic': [
+    {'id': 'hook', 'text': f'{topic}: O que vocÃª vai descobrir agora', 'duration': duration * 0.1},
+    {'id': 'intro', 'text': f'Bem-vindo. Hoje exploramos {topic} em profundidade.', 'duration': duration * 0.15},
+    {'id': 'body1', 'text': f'Primeiro, entendemos a origem e o contexto de {topic}.', 'duration': duration * 0.2},
+    {'id': 'body2', 'text': f'Em seguida, os principais desenvolvimentos e marcos de {topic}.', 'duration': duration * 0.2},
+    {'id': 'body3', 'text': f'Por fim, o impacto atual e o futuro de {topic}.', 'duration': duration * 0.2},
+    {'id': 'outro', 'text': f'{topic} mudou tudo. Inscreva-se para mais.', 'duration': duration * 0.15}
+  ],
+  'animation': [
+    {'id': 'hook', 'text': f'{topic} explicado visualmente', 'duration': duration * 0.1},
+    {'id': 'concept1', 'text': f'Conceito principal: {topic}', 'duration': duration * 0.25},
+    {'id': 'concept2', 'text': f'Como funciona na prÃ¡tica', 'duration': duration * 0.25},
+    {'id': 'concept3', 'text': f'Casos de uso e exemplos', 'duration': duration * 0.25},
+    {'id': 'outro', 'text': f'Entendeu {topic}? Compartilhe!', 'duration': duration * 0.15}
+  ],
+  'explainer': [
+    {'id': 'problem', 'text': f'O problema: {topic} parece complexo', 'duration': duration * 0.15},
+    {'id': 'solution', 'text': f'A soluÃ§Ã£o simples por trÃ¡s de {topic}', 'duration': duration * 0.25},
+    {'id': 'steps', 'text': f'Passo a passo de {topic}', 'duration': duration * 0.3},
+    {'id': 'benefits', 'text': f'Por que {topic} importa para vocÃª', 'duration': duration * 0.15},
+    {'id': 'outro', 'text': f'Agora vocÃª domina {topic}', 'duration': duration * 0.15}
+  ],
+  'documentary': [
+    {'id': 'archive', 'text': f'A histÃ³ria nÃ£o contada de {topic}', 'duration': duration * 0.1},
+    {'id': 'origins', 'text': f'Onde tudo comeÃ§ou: {topic}', 'duration': duration * 0.2},
+    {'id': 'conflict', 'text': f'Os desafios e batalhas de {topic}', 'duration': duration * 0.25},
+    {'id': 'resolution', 'text': f'Como {topic} venceu e mudou o mundo', 'duration': duration * 0.25},
+    {'id': 'legacy', 'text': f'O legado de {topic} hoje', 'duration': duration * 0.1},
+    {'id': 'outro', 'text': f'{topic}: Uma jornada extraordinÃ¡ria', 'duration': duration * 0.1}
+  ],
+  'talking-head': [
+    {'id': 'intro', 'text': f'OlÃ¡, sou seu guia para {topic}', 'duration': duration * 0.15},
+    {'id': 'point1', 'text': f'Primeiro ponto chave sobre {topic}', 'duration': duration * 0.25},
+    {'id': 'point2', 'text': f'Segundo ponto: o que poucos sabem', 'duration': duration * 0.25},
+    {'id': 'point3', 'text': f'Terceiro: aplicaÃ§Ã£o prÃ¡tica', 'duration': duration * 0.2},
+    {'id': 'outro', 'text': f'Resumo: {topic} em uma frase', 'duration': duration * 0.15}
+  ],
+  'hybrid': [
+    {'id': 'hook', 'text': f'{topic}: VisÃ£o geral visual', 'duration': duration * 0.1},
+    {'id': 'data', 'text': f'Dados e fatos sobre {topic}', 'duration': duration * 0.25},
+    {'id': 'narrative', 'text': f'A narrativa por trÃ¡s de {topic}', 'duration': duration * 0.25},
+    {'id': 'synthesis', 'text': f'Conectando os pontos de {topic}', 'duration': duration * 0.25},
+    {'id': 'outro', 'text': f'{topic} resumido', 'duration': duration * 0.15}
+  ]
+}
+
+scenes = pipeline_structures.get('${{ github.event.inputs.pipeline }}', pipeline_structures['cinematic'])
+script = {'topic': topic, 'duration': duration, 'style': style, 'scenes': scenes}
+with open('script.json', 'w') as f: json.dump(script, f, ensure_ascii=False, indent=2)
+print('script_path=script.json')
+" >> $GITHUB_OUTPUT
+
+      - name: Parse Languages
+        id: langs
+        run: |
+          python -c "
+langs = '${{ env.LANGUAGES }}'.split(',')
+langs = [l.strip() for l in langs if l.strip()]
+print('lang_list=' + ','.join(langs))
+" >> $GITHUB_OUTPUT
+
+      - name: Generate Narration per Language (Edge TTS)
+        id: tts
+        run: |
+          python -c "
+import edge_tts, asyncio, json, os
+
+VOICE_MAP = {
+  'pt': 'pt-BR-AntonioNeural',
+  'en': 'en-US-GuyNeural',
+  'es': 'es-ES-AlvaroNeural'
+}
+
+async def gen_all():
+    with open('script.json') as f: script = json.load(f)
+    full_text = ' '.join([s['text'] for s in script['scenes']])
+    langs = '${{ steps.langs.outputs.lang_list }}'.split(',')
+    outputs = {}
+    for lang in langs:
+        voice = VOICE_MAP.get(lang, 'pt-BR-AntonioNeural')
+        out_file = f'narration_{lang}.mp3'
+        communicate = edge_tts.Communicate(full_text, voice)
+        await communicate.save(out_file)
+        outputs[lang] = out_file
+        print(f'Generated {out_file} with {voice}')
+    print('narration_path=' + json.dumps(outputs))
+    with open('narration_map.json', 'w') as f: json.dump(outputs, f)
+
+asyncio.run(gen_all())
+" >> $GITHUB_OUTPUT
+
+      - name: Fetch Music (Pixabay)
+        id: music
+        if: env.PIXABAY_API_KEY != ''
+        env:
+          PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+        run: |
+          python -c "
+import requests, json, os, urllib.request
+key = os.getenv('PIXABAY_API_KEY')
+if not key: exit(0)
+resp = requests.get('https://pixabay.com/api/music/', params={
+  'key': key, 'q': 'ambient cinematic', 'media_type': 'music',
+  'per_page': 10, 'safesearch': 'true'
+})
+data = resp.json()
+if data['hits']:
+  best = max(data['hits'], key=lambda x: x['duration'])
+  url = best['download_url']
+  urllib.request.urlretrieve(url, 'music.mp3')
+  print('music_path=music.mp3')
+" >> $GITHUB_OUTPUT
+
+      - name: Fetch SFX (Freesound)
+        id: sfx
+        if: env.FREESOUND_API_KEY != ''
+        env:
+          FREESOUND_API_KEY: ${{ secrets.FREESOUND_API_KEY }}
+        run: |
+          python -c "
+import requests, json, os, urllib.request
+key = os.getenv('FREESOUND_API_KEY')
+if not key: exit(0)
+sfx_list = []
+queries = ['whoosh', 'pop', 'click', 'ambient room', 'transition']
+for q in queries:
+    resp = requests.get('https://freesound.org/apiv2/search/text/', params={
+      'token': key, 'query': q, 'fields': 'id,name,previews,duration,license',
+      'filter': 'duration:[0.5 TO 5]', 'page_size': 3
+    })
+    data = resp.json()
+    for s in data.get('results', []):
+        if 'previews' in s and 'preview-hq-mp3' in s['previews']:
+            url = s['previews']['preview-hq-mp3']
+            fname = f'sfx_{s[\"id\"]}.mp3'
+            urllib.request.urlretrieve(url, fname)
+            sfx_list.append({'file': fname, 'name': s['name'], 'duration': s['duration']})
+            break
+import json
+with open('sfx_list.json', 'w') as f: json.dump(sfx_list, f)
+print('sfx_list=' + json.dumps(sfx_list))
+" >> $GITHUB_OUTPUT
+
+      - name: Generate Subtitles (WhisperX + Diarization)
+        id: subs
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          python -c "
+import json, subprocess, os
+
+narration_file = 'narration_pt.mp3'
+if not os.path.exists(narration_file):
+    for f in os.listdir('.'):
+        if f.startswith('narration_') and f.endswith('.mp3'):
+            narration_file = f
+            break
+
+# Tenta WhisperX com diarizaÃ§Ã£o se HF_TOKEN disponÃ­vel
+hf_token = os.getenv('HF_TOKEN')
+if hf_token:
+    cmd = [
+        'python', '-m', 'whisperx',
+        narration_file,
+        '--language', 'pt',
+        '--diarize', '--hf_token', hf_token,
+        '--output_format', 'srt',
+        '--output_dir', '.'
+    ]
+else:
+    cmd = [
+        'python', '-m', 'faster_whisper.cli',
+        narration_file,
+        '--language', 'pt',
+        '--task', 'transcribe',
+        '--output_format', 'srt',
+        '--output_dir', '.'
+    ]
+
+result = subprocess.run(cmd, capture_output=True, text=True)
+if result.returncode == 0:
+    srt_files = [f for f in os.listdir('.') if f.endswith('.srt')]
+    if srt_files:
+        print(f'subs_path={srt_files[0]}')
+    else:
+        with open('script.json') as f: script = json.load(f)
+        srt_content = ''
+        time = 0
+        for i, scene in enumerate(script['scenes']):
+            start = time; end = time + scene['duration']
+            def fmt(t): h=int(t//3600); m=int((t%3600)//60); s=int(t%60); ms=int((t%1)*1000); return f'{h:02d}:{m:02d}:{s:02d},{ms:03d}'
+            srt_content += f'{i+1}\\n{fmt(start)} --> {fmt(end)}\\n{scene[\"text\"]}\\n\\n'; time = end
+        with open('subtitles.srt', 'w') as f: f.write(srt_content)
+        print('subs_path=subtitles.srt')
+else:
+    with open('script.json') as f: script = json.load(f)
+    srt_content = ''; time = 0
+    for i, scene in enumerate(script['scenes']):
+        start = time; end = time + scene['duration']
+        def fmt(t): h=int(t//3600); m=int((t%3600)//60); s=int(t%60); ms=int((t%1)*1000); return f'{h:02d}:{m:02d}:{s:02d},{ms:03d}'
+        srt_content += f'{i+1}\\n{fmt(start)} --> {fmt(end)}\\n{scene[\"text\"]}\\n\\n'; time = end
+    with open('subtitles.srt', 'w') as f: f.write(srt_content)
+    print('subs_path=subtitles.srt')
+" >> $GITHUB_OUTPUT
+
+      - name: Upload Assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: assets-${{ github.event.inputs.run_id }}
+          path: |
+            narration_*.mp3
+            narration_map.json
+            music.mp3
+            sfx_*.mp3
+            sfx_list.json
+            script.json
+            subtitles.srt
+          retention-days: 3
+
+  # â”€â”€â”€ STAGE 2: HYPERFRAMES RENDER (Windows) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  hyperframes:
+    name: HyperFrames Motion Graphics (${{ env.RESOLUTION }})
+    needs: prepare
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Download Assets
+        uses: actions/download-artifact@v4
+        with:
+          name: assets-${{ github.event.inputs.run_id }}
+          path: assets
+
+      - name: Disable Defender
+        shell: pwsh
+        continue-on-error: true
+        run: Set-MpPreference -DisableRealtimeMonitoring $true
+
+      - name: Install FFmpeg
+        uses: ./.github/actions/install-ffmpeg-windows
+
+      - name: Cache Bun + Node
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.bun
+            ~/.npm
+            node_modules
+          key: deps-${{ runner.os }}-${{ hashFiles('**/package-lock.json', '**/bun.lockb') }}
+          restore-keys: deps-${{ runner.os }}-
+
+      - name: Install Bun + Node
+        uses: oven-sh/setup-bun@v2
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Build HyperFrames
+        shell: pwsh
+        run: |
+          bun install --frozen-lockfile --linker=hoisted
+          bun run --filter '@hyperframes/{parsers,lint,studio-server}' build
+          bun run --cwd packages/core build
+          bun run --filter @hyperframes/cli build
+
+      - name: Scaffold Composition
+        shell: pwsh
+        run: |
+          $project = "$env:RUNNER_TEMP\hf-project"
+          New-Item -ItemType Directory -Force -Path $project | Out-Null
+          cd $project
+          $env:HYPERFRAMES_SKIP_SKILLS = "1"
+          node "$env:GITHUB_WORKSPACE\packages\cli\dist\cli.js" init video --example blank --non-interactive --skip-skills
+
+      - name: Generate HyperFrames Composition
+        shell: pwsh
+        run: |
+          cd "$env:RUNNER_TEMP\hf-project\video"
+          $res = "${{ env.RESOLUTION }}"
+          $w = if ($res -eq '4k') { 3840 } else { 1920 }
+          $h = if ($res -eq '4k') { 2160 } else { 1080 }
+          python "$env:GITHUB_WORKSPACE\tools\hyperframes\gen_composition.py" `
+            --script "$env:GITHUB_WORKSPACE\assets\script.json" `
+            --narration "$env:GITHUB_WORKSPACE\assets\narration_pt.mp3" `
+            --music "$env:GITHUB_WORKSPACE\assets\music.mp3" `
+            --subtitles "$env:GITHUB_WORKSPACE\assets\subtitles.srt" `
+            --style "${{ github.event.inputs.style }}" `
+            --width $w --height $h `
+            --output "index.html"
+
+      - name: Render HyperFrames
+        shell: pwsh
+        run: |
+          cd "$env:RUNNER_TEMP\hf-project\video"
+          $quality = if ("${{ env.RESOLUTION }}" -eq '4k') { 'high' } else { 'high' }
+          node "$env:GITHUB_WORKSPACE\packages\cli\dist\cli.js" render `
+            --fps 30 `
+            --quality $quality `
+            --workers 2 `
+            --output "$env:GITHUB_WORKSPACE\hyperframes-output.mp4"
+
+      - name: Verify Output
+        shell: pwsh
+        run: |
+          $mp4 = "$env:GITHUB_WORKSPACE\hyperframes-output.mp4"
+          if (-not (Test-Path $mp4)) { throw 'MP4 nÃ£o gerado' }
+          $probe = ffprobe -v error -select_streams v:0 -show_entries stream=width,height -of csv=p=0 $mp4
+          Write-Host "Output: $probe"
+
+      - name: Upload HyperFrames Render
+        uses: actions/upload-artifact@v4
+        with:
+          name: hf-render-${{ github.event.inputs.run_id }}
+          path: hyperframes-output.mp4
+          retention-days: 3
+
+  # â”€â”€â”€ STAGE 3: REMOTION COMPOSE PER LANGUAGE (Ubuntu) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  remotion:
+    name: Remotion Final Compose (Multi-lang)
+    needs: [prepare, hyperframes]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      matrix:
+        lang: ${{ fromJson(needs.prepare.outputs.languages) }}
+      fail-fast: false
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download Assets
+        uses: actions/download-artifact@v4
+        with:
+          name: assets-${{ github.event.inputs.run_id }}
+          path: assets
+
+      - name: Download HF Render
+        uses: actions/download-artifact@v4
+        with:
+          name: hf-render-${{ github.event.inputs.run_id }}
+          path: hf-input
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: remotion-composer/package-lock.json
+
+      - name: Cache Remotion deps
+        uses: actions/cache@v4
+        with:
+          path: remotion-composer/node_modules
+          key: remotion-${{ runner.os }}-${{ hashFiles('remotion-composer/package-lock.json') }}
+          restore-keys: remotion-${{ runner.os }}-
+
+      - name: Install Remotion
+        run: cd remotion-composer && npm ci --prefer-offline
+
+      - name: Copy HF output to Remotion public
+        run: |
+          mkdir -p remotion-composer/public/renders
+          cp hf-input/hyperframes-output.mp4 remotion-composer/public/renders/hf-base.mp4
+
+      - name: Generate Remotion Props (${{ matrix.lang }})
+        run: |
+          python tools/remotion/gen_props.py \
+            --script assets/script.json \
+            --hf-video public/renders/hf-base.mp4 \
+            --narration assets/narration_${{ matrix.lang }}.mp3 \
+            --music assets/music.mp3 \
+            --subtitles assets/subtitles.srt \
+            --sfx assets/sfx_list.json \
+            --lang ${{ matrix.lang }} \
+            --resolution ${{ env.RESOLUTION }} \
+            --output remotion-composer/public/demo-props/final_${{ matrix.lang }}.json
+
+      - name: Validate Composition
+        run: |
+          python tools/analysis/composition_validator.py \
+            remotion-composer/public/demo-props/final_${{ matrix.lang }}.json \
+            remotion-composer/public
+
+      - name: Render Final (Remotion) - ${{ matrix.lang }}
+        run: |
+          cd remotion-composer
+          npx remotion render src/index.tsx Explainer \
+            --props=public/demo-props/final_${{ matrix.lang }}.json \
+            --output=../../final-output_${{ matrix.lang }}.mp4 \
+            --codec=h264 --crf=18 \
+            --concurrency=2
+
+      - name: Apply Color Grading (LUT)
+        run: |
+          # Cineon log-to-rec709 LUT (free, built-in ffmpeg)
+          ffmpeg -y -i final-output_${{ matrix.lang }}.mp4 \
+            -vf "lut3d='cineon.cube':interp=tetrahedral" \
+            -c:a copy graded_${{ matrix.lang }}.mp4
+          mv graded_${{ matrix.lang }}.mp4 final-output_${{ matrix.lang }}.mp4
+
+      - name: Audio Ducking (Sidechain)
+        run: |
+          # Duck music under narration using sidechain compression
+          ffmpeg -y \
+            -i assets/narration_${{ matrix.lang }}.mp3 \
+            -i assets/music.mp3 \
+            -filter_complex \
+            "[1:a]sidechaincompress=threshold=0.15:ratio=12:attack=15:release=150:makeup=2[music_ducked]; \
+             [0:a][music_ducked]amix=inputs=2:duration=first:dropout_transition=2[audio_out]" \
+            -map "[audio_out]" -c:a aac -b:a 128k audio_mixed_${{ matrix.lang }}.mp3
+          # Remux video with mixed audio
+          ffmpeg -y -i final-output_${{ matrix.lang }}.mp4 -i audio_mixed_${{ matrix.lang }}.mp3 \
+            -c:v copy -map 0:v:0 -map 1:a:0 -shortest final_mixed_${{ matrix.lang }}.mp4
+          mv final_mixed_${{ matrix.lang }}.mp4 final-output_${{ matrix.lang }}.mp4
+
+      - name: Verify Final
+        run: |
+          ffprobe -v error -select_streams v:0 -show_entries stream=width,height,r_frame_rate -show_entries format=duration -of json final-output_${{ matrix.lang }}.mp4
+
+      - name: Generate Thumbnail
+        run: |
+          ffmpeg -y -i final-output_${{ matrix.lang }}.mp4 -ss 5 -vframes 1 -q:v 2 thumbnail_${{ matrix.lang }}.jpg
+
+      - name: Upload Final Video + Thumbnail
+        uses: actions/upload-artifact@v4
+        with:
+          name: final-video-${{ matrix.lang }}-${{ github.event.inputs.run_id }}
+          path: |
+            final-output_${{ matrix.lang }}.mp4
+            thumbnail_${{ matrix.lang }}.jpg
+          retention-days: 7
+
+  # â”€â”€â”€ STAGE 4: NOTIFY N8N â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  notify:
+    name: Notify n8n Complete
+    needs: [remotion]
+    runs-on: ubuntu-latest
+    if: always()
+    steps:
+      - name: Get Artifact URLs
+        id: artifacts
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const artifacts = await github.rest.actions.listArtifactsForRepo({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              per_page: 20
+            });
+            const runId = '${{ github.event.inputs.run_id }}';
+            const results = {};
+            for (const artifact of artifacts.data.artifacts) {
+              if (artifact.name.startsWith('final-video-') && artifact.name.endsWith(runId)) {
+                const lang = artifact.name.replace('final-video-', '').replace('-' + runId, '');
+                results[lang] = artifact.archive_download_url;
+              }
+            }
+            core.setOutput('urls', JSON.stringify(results));
+
+      - name: Call n8n Webhook
+        if: steps.artifacts.outputs.urls
+        env:
+          URLS: ${{ steps.artifacts.outputs.urls }}
+          N8N_URL: ${{ secrets.N8N_WEBHOOK_URL }}
+        run: |
+          curl -X POST "$N8N_URL/video/done" \
+            -H "Content-Type: application/json" \
+            -d "{\"run_id\": \"${{ github.event.inputs.run_id }}\", \"artifact_urls\": $URLS, \"status\": \"${{ job.status }}\"}"
