@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       topic:
-        description: 'TÃ³pico do vÃ­deo'
+        description: 'Topico do video'
         required: true
         type: string
       style:
@@ -14,7 +14,7 @@ on:
         type: choice
         options: [cinematic, animation, explainer, documentary, talking-head]
       duration:
-        description: 'DuraÃ§Ã£o alvo (segundos)'
+        description: 'Duracao alvo (segundos)'
         required: false
         default: '60'
         type: string
@@ -24,7 +24,7 @@ on:
         type: choice
         options: [animation, cinematic, explainer, documentary-montage, talking-head, hybrid]
       resolution:
-        description: 'ResoluÃ§Ã£o'
+        description: 'Resolucao'
         required: false
         default: '4k'
         type: choice
@@ -50,7 +50,7 @@ env:
   LANGUAGES: ${{ github.event.inputs.languages }}
 
 jobs:
-  # â”€â”€â”€ STAGE 1: PREPARE ASSETS â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  # ─── STAGE 1: PREPARE ASSETS ─────────────────────────────────────
   prepare:
     name: Prepare Assets (TTS + Music + SFX + Subtitles)
     runs-on: ubuntu-latest
@@ -100,7 +100,7 @@ style = '${{ github.event.inputs.style }}'
 # Estrutura baseada no pipeline selecionado
 pipeline_structures = {
   'cinematic': [
-    {'id': 'hook', 'text': f'{topic}: O que vocÃª vai descobrir agora', 'duration': duration * 0.1},
+    {'id': 'hook', 'text': f'{topic}: O que voce vai descobrir agora', 'duration': duration * 0.1},
     {'id': 'intro', 'text': f'Bem-vindo. Hoje exploramos {topic} em profundidade.', 'duration': duration * 0.15},
     {'id': 'body1', 'text': f'Primeiro, entendemos a origem e o contexto de {topic}.', 'duration': duration * 0.2},
     {'id': 'body2', 'text': f'Em seguida, os principais desenvolvimentos e marcos de {topic}.', 'duration': duration * 0.2},
@@ -110,36 +110,36 @@ pipeline_structures = {
   'animation': [
     {'id': 'hook', 'text': f'{topic} explicado visualmente', 'duration': duration * 0.1},
     {'id': 'concept1', 'text': f'Conceito principal: {topic}', 'duration': duration * 0.25},
-    {'id': 'concept2', 'text': f'Como funciona na prÃ¡tica', 'duration': duration * 0.25},
+    {'id': 'concept2', 'text': f'Como funciona na pratica', 'duration': duration * 0.25},
     {'id': 'concept3', 'text': f'Casos de uso e exemplos', 'duration': duration * 0.25},
     {'id': 'outro', 'text': f'Entendeu {topic}? Compartilhe!', 'duration': duration * 0.15}
   ],
   'explainer': [
     {'id': 'problem', 'text': f'O problema: {topic} parece complexo', 'duration': duration * 0.15},
-    {'id': 'solution', 'text': f'A soluÃ§Ã£o simples por trÃ¡s de {topic}', 'duration': duration * 0.25},
+    {'id': 'solution', 'text': f'A solucao simples por tras de {topic}', 'duration': duration * 0.25},
     {'id': 'steps', 'text': f'Passo a passo de {topic}', 'duration': duration * 0.3},
-    {'id': 'benefits', 'text': f'Por que {topic} importa para vocÃª', 'duration': duration * 0.15},
-    {'id': 'outro', 'text': f'Agora vocÃª domina {topic}', 'duration': duration * 0.15}
+    {'id': 'benefits', 'text': f'Por que {topic} importa para voce', 'duration': duration * 0.15},
+    {'id': 'outro', 'text': f'Agora voce domina {topic}', 'duration': duration * 0.15}
   ],
   'documentary': [
-    {'id': 'archive', 'text': f'A histÃ³ria nÃ£o contada de {topic}', 'duration': duration * 0.1},
-    {'id': 'origins', 'text': f'Onde tudo comeÃ§ou: {topic}', 'duration': duration * 0.2},
+    {'id': 'archive', 'text': f'A historia nao contada de {topic}', 'duration': duration * 0.1},
+    {'id': 'origins', 'text': f'Onde tudo comecou: {topic}', 'duration': duration * 0.2},
     {'id': 'conflict', 'text': f'Os desafios e batalhas de {topic}', 'duration': duration * 0.25},
     {'id': 'resolution', 'text': f'Como {topic} venceu e mudou o mundo', 'duration': duration * 0.25},
     {'id': 'legacy', 'text': f'O legado de {topic} hoje', 'duration': duration * 0.1},
-    {'id': 'outro', 'text': f'{topic}: Uma jornada extraordinÃ¡ria', 'duration': duration * 0.1}
+    {'id': 'outro', 'text': f'{topic}: Uma jornada extraordinaria', 'duration': duration * 0.1}
   ],
   'talking-head': [
-    {'id': 'intro', 'text': f'OlÃ¡, sou seu guia para {topic}', 'duration': duration * 0.15},
+    {'id': 'intro', 'text': f'Ola, sou seu guia para {topic}', 'duration': duration * 0.15},
     {'id': 'point1', 'text': f'Primeiro ponto chave sobre {topic}', 'duration': duration * 0.25},
     {'id': 'point2', 'text': f'Segundo ponto: o que poucos sabem', 'duration': duration * 0.25},
-    {'id': 'point3', 'text': f'Terceiro: aplicaÃ§Ã£o prÃ¡tica', 'duration': duration * 0.2},
+    {'id': 'point3', 'text': f'Terceiro: aplicacao pratica', 'duration': duration * 0.2},
     {'id': 'outro', 'text': f'Resumo: {topic} em uma frase', 'duration': duration * 0.15}
   ],
   'hybrid': [
-    {'id': 'hook', 'text': f'{topic}: VisÃ£o geral visual', 'duration': duration * 0.1},
+    {'id': 'hook', 'text': f'{topic}: Visao geral visual', 'duration': duration * 0.1},
     {'id': 'data', 'text': f'Dados e fatos sobre {topic}', 'duration': duration * 0.25},
-    {'id': 'narrative', 'text': f'A narrativa por trÃ¡s de {topic}', 'duration': duration * 0.25},
+    {'id': 'narrative', 'text': f'A narrativa por tras de {topic}', 'duration': duration * 0.25},
     {'id': 'synthesis', 'text': f'Conectando os pontos de {topic}', 'duration': duration * 0.25},
     {'id': 'outro', 'text': f'{topic} resumido', 'duration': duration * 0.15}
   ]
@@ -233,7 +233,7 @@ for q in queries:
     for s in data.get('results', []):
         if 'previews' in s and 'preview-hq-mp3' in s['previews']:
             url = s['previews']['preview-hq-mp3']
-            fname = f'sfx_{s[\"id\"]}.mp3'
+            fname = f'sfx_{s["id"]}.mp3'
             urllib.request.urlretrieve(url, fname)
             sfx_list.append({'file': fname, 'name': s['name'], 'duration': s['duration']})
             break
@@ -257,7 +257,7 @@ if not os.path.exists(narration_file):
             narration_file = f
             break
 
-# Tenta WhisperX com diarizaÃ§Ã£o se HF_TOKEN disponÃ­vel
+# Tenta WhisperX com diarizacao se HF_TOKEN disponivel
 hf_token = os.getenv('HF_TOKEN')
 if hf_token:
     cmd = [
@@ -290,7 +290,7 @@ if result.returncode == 0:
         for i, scene in enumerate(script['scenes']):
             start = time; end = time + scene['duration']
             def fmt(t): h=int(t//3600); m=int((t%3600)//60); s=int(t%60); ms=int((t%1)*1000); return f'{h:02d}:{m:02d}:{s:02d},{ms:03d}'
-            srt_content += f'{i+1}\\n{fmt(start)} --> {fmt(end)}\\n{scene[\"text\"]}\\n\\n'; time = end
+            srt_content += f'{i+1}\\n{fmt(start)} --> {fmt(end)}\\n{scene["text"]}\\n\\n'; time = end
         with open('subtitles.srt', 'w') as f: f.write(srt_content)
         print('subs_path=subtitles.srt')
 else:
@@ -299,7 +299,7 @@ else:
     for i, scene in enumerate(script['scenes']):
         start = time; end = time + scene['duration']
         def fmt(t): h=int(t//3600); m=int((t%3600)//60); s=int(t%60); ms=int((t%1)*1000); return f'{h:02d}:{m:02d}:{s:02d},{ms:03d}'
-        srt_content += f'{i+1}\\n{fmt(start)} --> {fmt(end)}\\n{scene[\"text\"]}\\n\\n'; time = end
+        srt_content += f'{i+1}\\n{fmt(start)} --> {fmt(end)}\\n{scene["text"]}\\n\\n'; time = end
     with open('subtitles.srt', 'w') as f: f.write(srt_content)
     print('subs_path=subtitles.srt')
 " >> $GITHUB_OUTPUT
@@ -318,7 +318,7 @@ else:
             subtitles.srt
           retention-days: 3
 
-  # â”€â”€â”€ STAGE 2: HYPERFRAMES RENDER (Windows) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  # ─── STAGE 2: HYPERFRAMES RENDER (Windows) ──────────────────────
   hyperframes:
     name: HyperFrames Motion Graphics (${{ env.RESOLUTION }})
     needs: prepare
@@ -408,7 +408,7 @@ else:
         shell: pwsh
         run: |
           $mp4 = "$env:GITHUB_WORKSPACE\hyperframes-output.mp4"
-          if (-not (Test-Path $mp4)) { throw 'MP4 nÃ£o gerado' }
+          if (-not (Test-Path $mp4)) { throw 'MP4 nao gerado' }
           $probe = ffprobe -v error -select_streams v:0 -show_entries stream=width,height -of csv=p=0 $mp4
           Write-Host "Output: $probe"
 
@@ -419,7 +419,7 @@ else:
           path: hyperframes-output.mp4
           retention-days: 3
 
-  # â”€â”€â”€ STAGE 3: REMOTION COMPOSE PER LANGUAGE (Ubuntu) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  # ─── STAGE 3: REMOTION COMPOSE PER LANGUAGE (Ubuntu) ────────────
   remotion:
     name: Remotion Final Compose (Multi-lang)
     needs: [prepare, hyperframes]
@@ -535,7 +535,7 @@ else:
             thumbnail_${{ matrix.lang }}.jpg
           retention-days: 7
 
-  # â”€â”€â”€ STAGE 4: NOTIFY N8N â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  # ─── STAGE 4: NOTIFY N8N ────────────────────────────────────────
   notify:
     name: Notify n8n Complete
     needs: [remotion]
